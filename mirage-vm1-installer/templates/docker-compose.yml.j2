@@ -1,0 +1,113 @@
+# Généré par mirage-vm1-installer — ne pas éditer à la main, relancer le wizard pour changer la config.
+#
+# Isolation réseau volontaire : le service "cowrie" est seul sur un réseau "cowrie-net" marqué
+# internal (aucune route sortante) — même s'il est entièrement compromis, il ne peut ni scanner
+# ni pivoter vers l'extérieur ou vers stunnel-client/VM2. Les fichiers/logs qu'il produit sont
+# relayés vers VM2 par des conteneurs voisins (log-shipper, file-pusher) qui lisent les mêmes
+# volumes mais ne partagent PAS le réseau de cowrie — le transfert se fait par disque, jamais par
+# un appel réseau initié depuis le conteneur honeypot lui-même.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+networks:
+  cowrie-net:
+    internal: true
+  mirage-net: {}
+
+services:
+  cowrie:
+    image: cowrie/cowrie:latest
+    container_name: mirage_cowrie
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    pids_limit: 128
+    logging: *default-logging
+    networks:
+      - cowrie-net
+    volumes:
+      # Chemins confirmés contre docker/docker-compose.yml officiel (cowrie/cowrie) : l'image
+      # déclare VOLUME /cowrie/cowrie-git/etc et /cowrie/cowrie-git/var (WORKDIR /cowrie/cowrie-git).
+      # cowrie_etc est un volume nommé (pas un bind du seul cowrie.cfg) pour que Docker le
+      # pré-remplisse avec le contenu par défaut de l'image (userdb.txt, etc.) à la création ;
+      # notre cowrie.cfg vient ensuite l'overlayer par-dessus.
+      - cowrie_etc:/cowrie/cowrie-git/etc
+      - cowrie_var:/cowrie/cowrie-git/var
+      - ./cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
+    ports:
+      - "{{ ssh_external_port }}:2222"
+{% if telnet_enabled %}
+      - "{{ telnet_external_port }}:2223"
+{% endif %}
+
+  stunnel-client:
+    build:
+      context: .
+      dockerfile: Dockerfile.stunnel-client
+    image: mirage-stunnel-client:local
+    container_name: mirage_stunnel_client
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    logging: *default-logging
+    networks:
+      - mirage-net
+
+  log-shipper:
+    build:
+      context: .
+      dockerfile: Dockerfile.log-shipper
+    image: mirage-log-shipper:local
+    container_name: mirage_log_shipper
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    logging: *default-logging
+    networks:
+      - mirage-net
+    depends_on:
+      - stunnel-client
+    environment:
+      COWRIE_JSON_LOG: /cowrie-var/log/cowrie/cowrie.json
+      STUNNEL_CLIENT_HOST: stunnel-client
+      STUNNEL_CLIENT_PORT: "5514"
+    volumes:
+      - cowrie_var:/cowrie-var:ro
+
+  file-pusher:
+    build:
+      context: .
+      dockerfile: Dockerfile.file-pusher
+    image: mirage-file-pusher:local
+    container_name: mirage_file_pusher
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    logging: *default-logging
+    networks:
+      - mirage-net
+    environment:
+      DOWNLOADS_PATH: /cowrie-var/lib/cowrie/downloads
+      FILE_INTAKE_URL: "{{ file_intake_url }}"
+    volumes:
+      - cowrie_var:/cowrie-var:ro
+
+volumes:
+  cowrie_etc:
+  cowrie_var:

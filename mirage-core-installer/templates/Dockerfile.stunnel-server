@@ -1,0 +1,13 @@
+FROM alpine:3.20
+
+RUN apk add --no-cache stunnel && adduser -D -H stunnel
+
+COPY stunnel-server.conf /etc/stunnel/stunnel.conf
+COPY pki/ca.crt pki/server.crt pki/server.key /etc/stunnel/certs/
+
+RUN chown -R stunnel:stunnel /etc/stunnel/certs && chmod 600 /etc/stunnel/certs/server.key
+
+USER stunnel
+EXPOSE 6514
+
+CMD ["stunnel", "/etc/stunnel/stunnel.conf"]

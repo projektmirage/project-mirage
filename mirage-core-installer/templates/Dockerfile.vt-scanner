@@ -1,0 +1,14 @@
+FROM python:3.13-slim
+
+RUN groupadd --system mirage && useradd --system --gid mirage --no-create-home --shell /usr/sbin/nologin mirage
+
+WORKDIR /app
+COPY app/vt-scanner/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/vt-scanner/ .
+
+RUN mkdir -p /data/downloads && chown mirage:mirage /data/downloads
+USER mirage
+
+CMD ["python3", "vt_scanner.py"]

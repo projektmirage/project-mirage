@@ -1,0 +1,14 @@
+# Généré par mirage-core-installer. Termine le tunnel TLS venant de VM1 (stunnel-client) et
+# relaie en clair vers l'ingestor à l'intérieur du réseau Docker — équivalent conteneurisé du
+# service stunnel@mirage-syslog déjà éprouvé sur l'hôte de référence, mais visant le service
+# Docker "ingestor" plutôt qu'une IP d'hôte.
+foreground = yes
+pid =
+
+[mirage-syslog]
+accept = 6514
+connect = ingestor:5140
+cert = /etc/stunnel/certs/server.crt
+key = /etc/stunnel/certs/server.key
+CAfile = /etc/stunnel/certs/ca.crt
+verify = 2

@@ -1,0 +1,19 @@
+FROM python:3.13-slim
+
+RUN groupadd --system mirage && useradd --system --gid mirage --no-create-home --shell /usr/sbin/nologin mirage
+
+WORKDIR /app
+COPY app/file-intake/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/file-intake/app.py .
+COPY pki/ca.crt pki/server.crt pki/server.key /pki/
+
+RUN mkdir -p /data/downloads \
+    && chown -R mirage:mirage /data/downloads /pki \
+    && chmod 600 /pki/server.key
+
+USER mirage
+EXPOSE 8443
+
+CMD ["python3", "app.py"]

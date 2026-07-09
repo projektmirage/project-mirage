@@ -1,0 +1,182 @@
+# Généré par mirage-core-installer — ne pas éditer à la main, relancer le wizard pour changer la config.
+#
+# Le flux syslog VM1 -> VM2 passe désormais uniquement par le tunnel TLS (stunnel-server, port
+# {{ syslog_external_port }} publié). L'ingestor lui-même n'est plus exposé directement : il
+# n'accepte que les connexions internes venant de stunnel-server (IP statique du réseau Docker
+# ci-dessous), qui a déjà authentifié VM1 par certificat client (mTLS, verify=2). Voir
+# scripts/generate_pki.sh pour la génération du PKI et Phase 2 du plan pour le détail.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+networks:
+  mirage-net:
+    ipam:
+      config:
+        - subnet: 172.28.99.0/24
+
+services:
+  db:
+    image: postgres:15
+    container_name: mirage_postgres
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+    logging: *default-logging
+    networks:
+      - mirage-net
+    environment:
+      POSTGRES_DB: {{ db_name }}
+      POSTGRES_USER: mirage_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "{{ postgres_bind_ip }}:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mirage_owner -d {{ db_name }}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana-oss
+    container_name: mirage_grafana
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    networks:
+      - mirage-net
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "{{ grafana_bind_ip }}:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+  ingestor:
+    build:
+      context: .
+      dockerfile: Dockerfile.ingestor
+    image: mirage-ingestor:local
+    container_name: mirage_ingestor
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    logging: *default-logging
+    networks:
+      - mirage-net
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LISTEN_HOST: "0.0.0.0"
+      LISTEN_PORT: "5140"
+      LISTEN_PROTO: "TCP"
+      # Seul stunnel-server (IP statique ci-dessous) peut atteindre l'ingestor : le flux VM1 est
+      # déchiffré et authentifié par mTLS avant d'arriver ici. Pas d'exposition externe directe.
+      ALLOWED_SYSLOG_SOURCE: "172.28.99.10"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: "{{ db_name }}"
+      DB_USER: mirage_ingestor
+      DB_PASSWORD: ${MIRAGE_INGESTOR_PASSWORD}
+      SHODAN_API_KEY: ${SHODAN_API_KEY}
+      OSINT_CACHE_TTL: "{{ osint_cache_ttl }}"
+    # Pas de "ports": non joignable depuis l'extérieur du réseau Docker.
+
+  stunnel-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.stunnel-server
+    image: mirage-stunnel-server:local
+    container_name: mirage_stunnel_server
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    logging: *default-logging
+    networks:
+      mirage-net:
+        ipv4_address: 172.28.99.10
+    depends_on:
+      - ingestor
+    ports:
+      - "{{ listen_bind_ip }}:{{ syslog_external_port }}:6514"
+
+  file-intake:
+    build:
+      context: .
+      dockerfile: Dockerfile.file-intake
+    image: mirage-file-intake:local
+    container_name: mirage_file_intake
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    logging: *default-logging
+    networks:
+      - mirage-net
+    ports:
+      - "{{ listen_bind_ip }}:{{ file_intake_external_port }}:8443"
+    volumes:
+      - ./downloads:/data/downloads
+
+  vt-scanner:
+    build:
+      context: .
+      dockerfile: Dockerfile.vt-scanner
+    image: mirage-vt-scanner:local
+    container_name: mirage_vt_scanner
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    logging: *default-logging
+    networks:
+      - mirage-net
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      VT_API_KEY: ${VT_API_KEY}
+      DOWNLOADS_PATH: /data/downloads
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: "{{ db_name }}"
+      DB_USER: mirage_ingestor
+      DB_PASSWORD: ${MIRAGE_INGESTOR_PASSWORD}
+    volumes:
+      - ./downloads:/data/downloads
+
+volumes:
+  pgdata:
+  grafana_data:

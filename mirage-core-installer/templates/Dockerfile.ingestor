@@ -1,0 +1,13 @@
+FROM python:3.13-slim
+
+RUN groupadd --system mirage && useradd --system --gid mirage --no-create-home --shell /usr/sbin/nologin mirage
+
+WORKDIR /app
+COPY app/ingestor/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/ingestor/ .
+
+USER mirage
+
+CMD ["python3", "main.py"]

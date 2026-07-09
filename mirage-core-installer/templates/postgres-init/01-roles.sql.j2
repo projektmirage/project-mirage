@@ -1,0 +1,36 @@
+-- Généré par mirage-core-installer.
+-- Principe de moindre privilège dès l'installation (répond à CRITIQUE-1 de l'audit
+-- Mission Mirage Core du 2026-07-01) : aucun rôle applicatif superuser n'est jamais créé.
+--
+-- mirage_owner (créé via POSTGRES_USER par l'image officielle postgres) reste le
+-- propriétaire du schéma mais n'est PAS superuser (l'image postgres officielle ne
+-- rend jamais son POSTGRES_USER superuser par défaut).
+
+CREATE ROLE mirage_ingestor WITH LOGIN PASSWORD '{{ mirage_ingestor_password }}';
+CREATE ROLE grafana_ro WITH LOGIN PASSWORD '{{ grafana_ro_password }}';
+
+GRANT CONNECT ON DATABASE {{ db_name }} TO mirage_ingestor;
+GRANT CONNECT ON DATABASE {{ db_name }} TO grafana_ro;
+
+GRANT USAGE ON SCHEMA public TO mirage_ingestor;
+GRANT USAGE ON SCHEMA public TO grafana_ro;
+
+-- Les tables 'attacks' et 'vt_results' sont créées au premier démarrage des services
+-- applicatifs (voir database.py / vt_scanner.py). On accorde les droits par défaut sur
+-- les objets futurs du schéma, plus les droits explicites une fois ces tables existantes
+-- (idempotent grâce à un bloc DO — évite d'échouer si les tables n'existent pas encore).
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT INSERT, SELECT ON TABLES TO mirage_ingestor;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO mirage_ingestor;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO grafana_ro;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'attacks') THEN
+        GRANT INSERT, SELECT ON TABLE attacks TO mirage_ingestor;
+        GRANT SELECT ON TABLE attacks TO grafana_ro;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vt_results') THEN
+        GRANT INSERT, SELECT ON TABLE vt_results TO mirage_ingestor;
+        GRANT SELECT ON TABLE vt_results TO grafana_ro;
+    END IF;
+END $$;

@@ -1,0 +1,16 @@
+FROM python:3.13-slim
+
+RUN groupadd --system mirage && useradd --system --gid mirage --no-create-home --shell /usr/sbin/nologin mirage
+
+WORKDIR /app
+COPY app/file_pusher_requirements.txt requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app/file_pusher.py .
+COPY pki/ca.crt pki/client.crt pki/client.key /pki/
+
+RUN chown mirage:mirage /pki/client.key && chmod 600 /pki/client.key
+
+USER mirage
+
+CMD ["python3", "file_pusher.py"]

@@ -1,0 +1,12 @@
+# Artefacts générés par les wizards à chaque installation — jamais de secret dans le repo.
+**/build/
+**/generated-keys/
+**/generated-credentials/
+**/generated-pki/
+**/vm1-bundle-*.tar.gz
+**/vm1-bundle-extracted/
+**/.env
+
+# Python
+**/__pycache__/
+*.pyc

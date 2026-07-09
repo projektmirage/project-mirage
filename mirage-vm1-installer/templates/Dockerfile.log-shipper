@@ -1,0 +1,10 @@
+FROM python:3.13-slim
+
+RUN groupadd --system mirage && useradd --system --gid mirage --no-create-home --shell /usr/sbin/nologin mirage
+
+WORKDIR /app
+COPY app/log_shipper.py .
+
+USER mirage
+
+CMD ["python3", "log_shipper.py"]

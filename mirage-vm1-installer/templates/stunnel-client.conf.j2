@@ -1,0 +1,14 @@
+# Généré par mirage-vm1-installer. Chiffre le flux syslog sortant vers VM2 (stunnel-server) —
+# authentification mutuelle par certificat (mTLS), PKI généré par mirage-core-installer et
+# transmis via vm1-bundle.tar.gz.
+foreground = yes
+pid =
+
+[mirage-syslog]
+client = yes
+accept = 0.0.0.0:5514
+connect = {{ stunnel_server_host }}:{{ stunnel_server_port }}
+cert = /etc/stunnel/certs/client.crt
+key = /etc/stunnel/certs/client.key
+CAfile = /etc/stunnel/certs/ca.crt
+verify = 2

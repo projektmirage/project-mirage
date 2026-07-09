@@ -1,0 +1,27 @@
+# Généré par mirage-vm1-installer — surcouche minimale sur cowrie.cfg.dist (image officielle
+# cowrie/cowrie). Ne redéfinit que ce qui est nécessaire : ports d'écoute internes, dossier des
+# fichiers téléchargés (repris par file-pusher), et le log JSON (repris par log_shipper).
+#
+# Confirmé contre le dépôt officiel cowrie/cowrie (docker/docker-compose.yml, docker/Dockerfile) :
+# l'image déclare WORKDIR /cowrie/cowrie-git et VOLUME [/cowrie/cowrie-git/var, /cowrie/cowrie-git/etc].
+# log_path/download_path/state_path ci-dessous sont relatifs à ce WORKDIR, donc `var/log/cowrie` et
+# `var/lib/cowrie/downloads` résolvent bien sous le volume var/ monté par docker-compose.yml.j2.
+
+[honeypot]
+hostname = svr04
+log_path = var/log/cowrie
+download_path = var/lib/cowrie/downloads
+state_path = var/lib/cowrie
+
+[ssh]
+enabled = true
+listen_endpoints = tcp:2222:interface=0.0.0.0
+
+[telnet]
+enabled = {{ 'true' if telnet_enabled else 'false' }}
+listen_endpoints = tcp:2223:interface=0.0.0.0
+
+[output_jsonlog]
+enabled = true
+logfile = ${honeypot:log_path}/cowrie.json
+epoch_timestamp = false
