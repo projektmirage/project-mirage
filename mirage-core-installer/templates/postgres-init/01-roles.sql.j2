@@ -15,22 +15,64 @@ GRANT CONNECT ON DATABASE {{ db_name }} TO grafana_ro;
 GRANT USAGE ON SCHEMA public TO mirage_ingestor;
 GRANT USAGE ON SCHEMA public TO grafana_ro;
 
--- Les tables 'attacks' et 'vt_results' sont créées au premier démarrage des services
--- applicatifs (voir database.py / vt_scanner.py). On accorde les droits par défaut sur
--- les objets futurs du schéma, plus les droits explicites une fois ces tables existantes
--- (idempotent grâce à un bloc DO — évite d'échouer si les tables n'existent pas encore).
+-- Les tables sont créées ICI, par mirage_owner (propriétaire du schéma, via POSTGRES_USER
+-- de l'image officielle postgres qui exécute ce script). mirage_ingestor n'a volontairement
+-- PAS le privilège CREATE sur le schéma (durcissement CRITIQUE-1) : database.py/vt_scanner.py
+-- appellent bien un init_schema() applicatif au démarrage, mais avec ce rôle restreint ce
+-- CREATE TABLE échoue systématiquement (InsufficientPrivilege, juste loggé en warning côté
+-- appli) et la table ne se crée jamais tant qu'elle n'existe pas déjà — d'où sa création ici.
+CREATE TABLE IF NOT EXISTS attacks (
+    id               BIGSERIAL PRIMARY KEY,
+    timestamp        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ip_address       INET        NOT NULL,
+    username_tried   TEXT,
+    password_tried   TEXT,
+    event_id         TEXT        NOT NULL,
+    session          TEXT,
+    input_command    TEXT,
+    dst_port         INTEGER,
+    country          TEXT,
+    country_code     CHAR(2),
+    org              TEXT,
+    isp              TEXT,
+    shodan_tags      JSONB,
+    open_ports       JSONB,
+    shodan_vulns     JSONB,
+    osint_raw        JSONB,
+    threat_score     SMALLINT    NOT NULL DEFAULT 0,
+    threat_level     TEXT        NOT NULL DEFAULT 'INFO',
+    score_breakdown  JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_attacks_timestamp    ON attacks (timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_attacks_ip           ON attacks (ip_address);
+CREATE INDEX IF NOT EXISTS idx_attacks_threat_level ON attacks (threat_level);
+CREATE INDEX IF NOT EXISTS idx_attacks_event_id     ON attacks (event_id);
+
+CREATE TABLE IF NOT EXISTS vt_results (
+    id              BIGSERIAL PRIMARY KEY,
+    scanned_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    file_hash       TEXT        NOT NULL UNIQUE,
+    file_size       BIGINT,
+    vt_link         TEXT,
+    malicious       INTEGER     DEFAULT 0,
+    suspicious      INTEGER     DEFAULT 0,
+    undetected      INTEGER     DEFAULT 0,
+    harmless        INTEGER     DEFAULT 0,
+    total_engines   INTEGER     DEFAULT 0,
+    verdict         TEXT,
+    vt_raw          JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_vt_hash    ON vt_results (file_hash);
+CREATE INDEX IF NOT EXISTS idx_vt_verdict ON vt_results (verdict);
+
+GRANT INSERT, SELECT ON TABLE attacks TO mirage_ingestor;
+GRANT SELECT ON TABLE attacks TO grafana_ro;
+GRANT INSERT, SELECT ON TABLE vt_results TO mirage_ingestor;
+GRANT SELECT ON TABLE vt_results TO grafana_ro;
+GRANT USAGE, SELECT ON SEQUENCE attacks_id_seq TO mirage_ingestor;
+GRANT USAGE, SELECT ON SEQUENCE vt_results_id_seq TO mirage_ingestor;
+
+-- Filet de sécurité pour tout objet futur créé par mirage_owner après ce script.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT INSERT, SELECT ON TABLES TO mirage_ingestor;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO mirage_ingestor;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO grafana_ro;
-
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'attacks') THEN
-        GRANT INSERT, SELECT ON TABLE attacks TO mirage_ingestor;
-        GRANT SELECT ON TABLE attacks TO grafana_ro;
-    END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vt_results') THEN
-        GRANT INSERT, SELECT ON TABLE vt_results TO mirage_ingestor;
-        GRANT SELECT ON TABLE vt_results TO grafana_ro;
-    END IF;
-END $$;
