@@ -1,6 +1,6 @@
 FROM alpine:3.20
 
-RUN apk add --no-cache stunnel && adduser -D -H stunnel
+RUN apk add --no-cache stunnel
 
 COPY stunnel-server.conf /etc/stunnel/stunnel.conf
 COPY pki/ca.crt pki/server.crt pki/server.key /etc/stunnel/certs/

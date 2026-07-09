@@ -6,6 +6,11 @@
 # ci-dessous), qui a déjà authentifié VM1 par certificat client (mTLS, verify=2). Voir
 # scripts/generate_pki.sh pour la génération du PKI et Phase 2 du plan pour le détail.
 
+# Nom de projet fixe : évite une collision de réseau Docker avec mirage-vm1-installer quand
+# les deux packages sont déployés en mode local sur la même machine (les deux bundles rendent
+# sinon dans un dossier "localhost/", ce qui donnait le même nom de projet Compose par défaut).
+name: mirage-core
+
 x-logging: &default-logging
   driver: json-file
   options:

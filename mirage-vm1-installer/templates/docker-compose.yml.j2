@@ -7,6 +7,11 @@
 # volumes mais ne partagent PAS le réseau de cowrie — le transfert se fait par disque, jamais par
 # un appel réseau initié depuis le conteneur honeypot lui-même.
 
+# Nom de projet fixe : évite une collision de réseau Docker avec mirage-core-installer quand
+# les deux packages sont déployés en mode local sur la même machine (les deux bundles rendent
+# sinon dans un dossier "localhost/", ce qui donnait le même nom de projet Compose par défaut).
+name: mirage-sensor
+
 x-logging: &default-logging
   driver: json-file
   options:
