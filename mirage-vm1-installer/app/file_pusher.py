@@ -21,8 +21,12 @@ CLIENT_CERT = os.getenv("CLIENT_CERT", "/pki/client.crt")
 CLIENT_KEY = os.getenv("CLIENT_KEY", "/pki/client.key")
 CA_FILE = os.getenv("CA_FILE", "/pki/ca.crt")
 
+SKIP_FILES = {".gitignore"}
+
 
 def push_file(path: Path) -> None:
+    if path.name in SKIP_FILES:
+        return
     try:
         with path.open("rb") as f:
             resp = requests.post(
@@ -34,6 +38,8 @@ def push_file(path: Path) -> None:
             )
         resp.raise_for_status()
         logger.info("Poussé vers file-intake : %s -> %s", path.name, resp.json())
+    except FileNotFoundError:
+        logger.warning("Fichier disparu avant l'envoi (déjà supprimé/déplacé) : %s", path)
     except requests.RequestException as exc:
         logger.error("Échec de l'envoi de %s : %s", path, exc)
 
@@ -43,7 +49,10 @@ class DownloadHandler(FileSystemEventHandler):
         if not event.is_directory:
             # Laisse le temps au fichier d'être entièrement écrit par Cowrie.
             time.sleep(2)
-            push_file(Path(event.src_path))
+            try:
+                push_file(Path(event.src_path))
+            except Exception:
+                logger.exception("Erreur inattendue en traitant %s", event.src_path)
 
 
 def scan_existing() -> None:
