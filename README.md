@@ -105,9 +105,8 @@ Vérifie que la stack tourne : `docker compose -f build/<hôte>/docker-compose.y
 
 - **Mode AWS** : les deux wizards proposent un mode `aws` (boto3, provisioning EC2 complet)
   qui n'a pas encore été testé avec de vraies credentials AWS — relu et compilé (`py_compile`)
-  mais pas exécuté. À valider par toi avant un premier usage réel.
-- **Distribution git** : ces deux dossiers ne sont pas encore dans un dépôt git — la question
-  "un seul repo ou deux" reste ouverte.
+  mais pas exécuté. Voir [`DEPLOY-AWS.md`](DEPLOY-AWS.md) pour la marche à suivre détaillée
+  (permissions IAM, ce que chaque wizard provisionne, nettoyage des ressources).
 - **Gestion de secrets externe** (Vault, AWS Secrets Manager) : hors périmètre v1, les secrets
   restent dans des `.env` locaux en 600.
 
